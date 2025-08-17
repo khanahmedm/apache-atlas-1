@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+
+  spark:
+    build: ./spark
+    container_name: spark
+    ports:
+      - "4040:4040"   # Spark UI
+      - "8888:8888"   # Jupyter
+    environment:
+      - PYSPARK_SUBMIT_ARGS=--packages io.delta:delta-core_2.12:2.4.0 pyspark-shell
+      - SPARK_OPTS=\
+          --conf spark.sql.extensions=io.delta.sql.DeltaSparkSessionExtension \
+          --conf spark.sql.catalog.spark_catalog=org.apache.spark.sql.delta.catalog.DeltaCatalog \
+          --conf spark.hadoop.hive.metastore.uris=thrift://hive-metastore:9083 \
+          --conf spark.sql.catalogImplementation=hive \
+          --conf spark.hadoop.javax.jdo.option.ConnectionURL=jdbc:postgresql://postgres/metastore \
+          --conf spark.hadoop.javax.jdo.option.ConnectionDriverName=org.postgresql.Driver \
+          --conf spark.hadoop.javax.jdo.option.ConnectionUserName=hive \
+          --conf spark.hadoop.javax.jdo.option.ConnectionPassword=hive
+    volumes:
+      - ./notebooks:/home/spark/notebooks
+      - ./spark/conf/spark-defaults.conf:/opt/bitnami/spark/conf/spark-defaults.conf
+    depends_on:
+      - hive-metastore
+      - atlas
+
+  hive-metastore:
+    image: bde2020/hive:2.3.2-postgresql-metastore
+    container_name: hive-metastore
+    environment:
+      - HIVE_METASTORE_DB_TYPE=postgres
+      - HIVE_METASTORE_USER=hive
+      - HIVE_METASTORE_PASSWORD=hive
+    ports:
+      - "9083:9083"
+    depends_on:
+      - postgres
+
+  postgres:
+    image: postgres:13
+    container_name: postgres
+    environment:
+      - POSTGRES_DB=metastore
+      - POSTGRES_USER=hive
+      - POSTGRES_PASSWORD=hive
+    ports:
+      - "5432:5432"
+
+  atlas:
+    image: quay.io/strimzi/atlas:2.3.0
+    container_name: atlas
+    ports:
+      - "21000:21000"
+
